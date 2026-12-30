@@ -5,6 +5,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>임대료 관리 시스템 v3</title>
+<style>
+#lgGate{position:fixed;inset:0;z-index:100000;background:#F3F5F9;display:flex;align-items:center;justify-content:center;padding:16px;font-family:'Noto Sans KR',sans-serif;word-break:keep-all}
+#lgGate[hidden]{display:none}
+.lg-box{background:#fff;border:1px solid #DDE3EC;border-radius:12px;padding:32px 28px;width:100%;max-width:380px;color:#1F334D}
+.lg-box h1{font-size:19px;margin:0 0 6px}.lg-box p{font-size:13px;line-height:1.7;color:#5B6B80;margin:0 0 18px}
+.lg-box label{display:block;font-size:12px;font-weight:600;margin:0 0 12px}
+.lg-box input{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:11px 12px;border:1px solid #CBD4E1;border-radius:8px;font-size:15px;font-family:inherit}
+.lg-box button{width:100%;padding:12px;border:0;border-radius:8px;background:#2563EB;color:#fff;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}.lg-box button:disabled{opacity:.5}
+.lg-err{color:#C83232;font-size:13px;line-height:1.6;margin-top:12px}.lg-err:empty{display:none}
+#lgRules{background:#EEF3FA;border-left:4px solid #2563EB;padding:12px 18px;font-size:13px;line-height:1.7;color:#1F334D;word-break:keep-all}
+#lgRules pre{font:12px/1.6 Consolas,monospace;background:#fff;border:1px solid #D9DFE8;padding:12px;margin:10px 0;overflow-x:auto}
+@media print{#lgRules{display:none}}
+</style>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 
 <!-- Firebase SDK v10 — app + database only -->
@@ -214,6 +227,18 @@ input.auto-field{background:var(--accent-light);color:var(--accent);font-weight:
 </style>
 </head>
 <body>
+<!-- 본인 계정 로그인: 로그인과 자료 불러오기가 끝나야 화면이 열림 -->
+<div id="lgGate"><div class="lg-box">
+  <h1>임대료 관리</h1><p id="lgMsg" aria-live="polite">연결 중입니다…</p>
+  <form id="lgForm" hidden>
+    <label>이메일<input type="email" id="lgMail" autocomplete="username" required></label>
+    <label>비밀번호<input type="password" id="lgPw" autocomplete="current-password" required></label>
+    <button type="submit">로그인</button>
+    <div class="lg-err" id="lgErr" aria-live="polite"></div>
+  </form>
+  <button type="button" id="lgRetry" hidden onclick="location.reload()">새로고침</button>
+  <button type="button" id="lgOther" hidden onclick="ownerLogout()" style="margin-top:8px;background:#EEF1F6;color:#1F334D">다른 계정으로 로그인</button>
+</div></div>
 
 <!-- Loading overlay -->
 <div class="loading-overlay" id="loadingOverlay">
@@ -987,7 +1012,7 @@ function res(msg) {
 
     <!-- ══ 설정 / 공유 ══ -->
     <div id="page-settings" style="display:none">
-      <div class="page-header"><div class="page-title">설정 / 공유자 관리</div></div>
+      <div class="page-header"><div class="page-title">설정</div></div>
       <div class="page-body">
         <div class="flex flex-wrap" style="gap:18px">
           <!-- 임대인 관리 카드 (신규) -->
@@ -1060,19 +1085,13 @@ function res(msg) {
             </div>
           </div>
 
-          <!-- 공유자 카드 -->
+          <!-- 접속 계정 카드 -->
           <div class="card" style="flex:1;min-width:280px">
-            <div class="card-header"><div class="card-title">공유자 관리 (3인)</div></div>
+            <div class="card-header"><div class="card-title">접속 계정</div></div>
             <div class="card-body">
-              <table class="data-table w-full">
-                <thead><tr><th>계정</th><th>역할</th><th>권한</th></tr></thead>
-                <tbody>
-                  <tr><td><div class="flex items-center gap-8"><div class="sb-avatar" style="background:#EFF4FF;color:#2563EB">관</div>관리자</div></td><td><span class="badge badge-blue">관리자</span></td><td class="text-sm text-muted">전체 권한</td></tr>
-                  <tr><td><div class="flex items-center gap-8"><div class="sb-avatar" style="background:#F0FDF4;color:#16A34A">A</div>공유자 A</div></td><td><span class="badge badge-gray">조회자</span></td><td class="text-sm text-muted">조회 전용</td></tr>
-                  <tr><td><div class="flex items-center gap-8"><div class="sb-avatar" style="background:#FFFBEB;color:#D97706">B</div>공유자 B</div></td><td><span class="badge badge-gray">조회자</span></td><td class="text-sm text-muted">조회 전용</td></tr>
-                </tbody>
-              </table>
-              <div class="info-box" style="margin-top:12px">Firebase 연동 완료 후 공유자에게 이 HTML 파일 URL을 공유하면 실시간 동기화됩니다.</div>
+              <div id="lgWho" style="font-size:14px;font-weight:600;margin-bottom:6px"></div>
+              <div class="info-box" style="margin-bottom:12px">본인 계정으로만 접속할 수 있습니다.</div>
+              <button class="btn w-full" onclick="ownerLogout()">로그아웃</button>
             </div>
           </div>
         </div>
@@ -1170,14 +1189,13 @@ async function initFirebase(config){
       FB.app = null; FB.db = null;
     }
 
-    FB.app = firebase.initializeApp(config, 'rental-'+Date.now());
+    FB.app = firebase.initializeApp(config, 'rental-owner'); // 이름이 고정되어야 로그인이 유지됨
     FB.db  = FB.app.database();
     FB.auth = FB.app.auth();
     FB.config = config;
 
-    // 익명 인증
-await FB.auth.signInAnonymously();
-console.log('✅ Firebase 익명 인증 성공, uid:', FB.auth.currentUser.uid);
+    // 본인 계정 로그인 (익명 접속은 사용하지 않음)
+await ownerSignIn(FB.auth);
 
     // .info/connected 체크 (false여도 계속 진행 — 첫 로드시 false 반환 가능)
 await new Promise((resolve)=>{
@@ -1195,6 +1213,7 @@ setSyncStatus('connected','Firebase 연결됨');
 saveFBConfigLS(config);
 setupFirebaseListeners();
 await loadFromFirebase();
+openGate();
 updateSettingsStatus();
 showToast('🔥 Firebase 연결 완료! 실시간 동기화 활성화');
 return true;
@@ -1210,8 +1229,89 @@ return true;
     else if(e.message) msg = '연결 실패: ' + e.message;
 
     showToast(msg);
+    failGate(/permission/i.test((e.code||'')+(e.message||'')) ? '이 계정은 자료를 볼 권한이 없습니다. Firebase 규칙의 계정 번호를 확인해 주세요.' : '자료에 연결하지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.');
     return false;
   }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  본인 계정 로그인 · DB 잠금 확인
+// ═══════════════════════════════════════════════════════════
+const $id = i => document.getElementById(i);
+const LG_ERR = {
+  'auth/invalid-credential':'비밀번호가 맞지 않거나, 임대관리 Firebase에 계정이 아직 없습니다.',
+  'auth/invalid-login-credentials':'비밀번호가 맞지 않거나, 임대관리 Firebase에 계정이 아직 없습니다.',
+  'auth/internal-error':'비밀번호가 맞지 않거나, 임대관리 Firebase에 계정이 아직 없습니다.',
+  'auth/wrong-password':'비밀번호가 맞지 않습니다.',
+  'auth/user-not-found':'임대관리 Firebase에 계정이 아직 없습니다.',
+  'auth/operation-not-allowed':'Firebase에서 "이메일/비밀번호" 로그인을 먼저 켜주세요.',
+  'auth/too-many-requests':'여러 번 실패해 잠시 막혔습니다. 몇 분 뒤 다시 시도해 주세요.',
+  'auth/network-request-failed':'인터넷 연결을 확인해 주세요.'
+};
+async function ownerSignIn(auth){
+  const u = await new Promise(r=>{ const off = auth.onAuthStateChanged(x=>{ setTimeout(()=>off(),0); r(x); }); });
+  if(u && !u.isAnonymous) return u;
+  $id('lgGate').hidden=false; $id('lgForm').hidden=false; $id('lgMsg').textContent='본인 계정으로 로그인해 주세요. 이 브라우저에서는 로그인이 유지됩니다.';
+  return new Promise(done=>{
+    $id('lgForm').onsubmit = async e=>{
+      e.preventDefault(); const b=$id('lgForm').querySelector('button'); b.disabled=true; $id('lgErr').textContent='';
+      try{
+        const r = await auth.signInWithEmailAndPassword($id('lgMail').value.trim(), $id('lgPw').value);
+        $id('lgPw').value=''; $id('lgForm').hidden=true; $id('lgMsg').textContent='자료를 불러오는 중입니다…'; done(r.user);
+      }catch(x){ $id('lgErr').textContent = LG_ERR[x.code] || ('로그인 실패: '+(x.code||x.message)); }
+      b.disabled=false;
+    };
+  });
+}
+function openGate(){
+  $id('lgGate').hidden=true;
+  const u=FB.auth.currentUser; $id('lgWho').textContent=u.email||'';
+  let ok=null; try{ ok=localStorage.getItem('rental_dbLocked'); }catch(e){}
+  if(ok!==u.uid) showRules(u.uid);
+}
+function failGate(msg){
+  if($id('lgGate').hidden) return;
+  $id('lgForm').hidden=true; $id('lgMsg').textContent=msg; $id('lgRetry').hidden=false; $id('lgOther').hidden=!(FB.auth && FB.auth.currentUser);
+}
+async function ownerLogout(){
+  if(!confirm('로그아웃할까요?')) return;
+  try{ await FB.auth.signOut(); }catch(e){}
+  location.reload();
+}
+function showRules(uid){
+  const cond=`"auth != null && auth.uid === '${uid}'"`;
+  const text=`{\n  "rules": {\n    ".read": ${cond},\n    ".write": ${cond}\n  }\n}`;
+  let box=$id('lgRules'); if(!box){ box=document.createElement('div'); box.id='lgRules'; document.querySelector('.main').prepend(box); }
+  box.innerHTML='<b>본인 계정 연결됨.</b> 마지막으로 아래 규칙을 Firebase에 게시하면 다른 사람은 접근할 수 없습니다.<pre></pre><button type="button" class="btn" id="lgCopy">규칙 복사</button> <button type="button" class="btn" id="lgCheck">게시했음, 잠겼는지 확인</button><div id="lgState" aria-live="polite"></div>';
+  box.querySelector('pre').textContent=text;
+  $id('lgCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText(text); $id('lgCopy').textContent='복사됨'; }catch(e){ getSelection().selectAllChildren(box.querySelector('pre')); } };
+  $id('lgCheck').onclick=async()=>{
+    const b=$id('lgCheck'), m=$id('lgState'); b.disabled=true; m.textContent='확인하는 중…';
+    try{
+      if(!(await isLocked())){ m.innerHTML='<span style="color:#C83232">아직 외부에서 읽을 수 있습니다. 규칙을 게시했는지 확인하고 1분 뒤 다시 눌러 주세요.</span>'; }
+      else{
+        await FB.db.ref('rental/_ping').set({ ts: Date.now() });
+        try{ localStorage.setItem('rental_dbLocked',uid); }catch(e){}
+        box.innerHTML='<b>잠금 완료.</b> 이제 본인 계정으로만 임대관리 자료를 보고 고칠 수 있습니다.'; return;
+      }
+    }catch(e){ m.textContent=/permission/i.test((e.code||'')+(e.message||''))?'본인 계정도 막혀 있습니다. 규칙의 계정 번호가 위와 같은지 확인해 주세요.':'확인하지 못했습니다: '+(e.code||e.message); }
+    b.disabled=false;
+  };
+}
+// 외부인처럼 로그인 없이, 그리고 익명으로 읽어 보고 둘 다 거절되면 잠긴 것
+async function isLocked(){
+  const r=await fetch(FB.config.databaseURL.replace(/\/+$/,'')+'/rental/_ping.json');
+  if(r.ok) return false;
+  if(r.status!==401 && r.status!==403) throw new Error('HTTP '+r.status);
+  const app=firebase.initializeApp(FB.config,'lock-check');
+  try{
+    const a=app.auth(); await a.setPersistence(firebase.auth.Auth.Persistence.NONE);
+    try{ await a.signInAnonymously(); }
+    catch(e){ if(/operation-not-allowed|admin-restricted/.test(e.code)) return true; throw e; }
+    try{ await app.database().ref('rental/_ping').once('value'); return false; }
+    catch(e){ if(/permission/i.test((e.code||'')+(e.message||''))) return true; throw e; }
+    finally{ await a.currentUser.delete().catch(()=>{}); }
+  } finally { await app.delete().catch(()=>{}); }
 }
 
 // Firebase 실시간 리스너 (변경 자동 감지)
@@ -2654,7 +2754,7 @@ function showToast(msg){const el=document.getElementById('toast');el.textContent
 //  INIT — 앱 시작
 // ═══════════════════════════════════════════════════════════
 
-// ── 하드코딩된 Firebase Config (공유자 자동 연결용) ──
+// ── 하드코딩된 Firebase Config (본인 계정 로그인 필요) ──
 const FIREBASE_CONFIG = {
   apiKey:            'AIzaSyAuA92DXYlOCP9NwupZB4euhtDDc-TJP00',
   authDomain:        'rental-manager-v2-9933a.firebaseapp.com',
